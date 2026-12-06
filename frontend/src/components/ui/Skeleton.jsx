@@ -1,0 +1,8 @@
+export function Skeleton({ className = 'h-4 w-full' }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`animate-pulse rounded-[8px] bg-surface border border-border/60 ${className}`}
+    />
+  )
+}
