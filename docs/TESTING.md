@@ -34,19 +34,39 @@ npm run build
 
 ## Smoke Test Result Log
 
-### 2026-12-06 — Phase 1 (Setup, API and UI foundation)
+### 2026-12-06 / 2026-12-07 — Phase 1 (Setup, API and UI foundation)
 
-- **Tester:** Agent (backend/build/server checks) + User review pending for browser steps 4–7
+- **Tester:** Agent (automated tests + Chrome DevTools browser verification)
 - **Automated suite results:**
   - `pytest -v`: **4/4 passed** (`tests/test_health.py`).
   - `npm run lint`: **0 warnings, 0 errors**.
   - `npm run build`: **Passed** (`vite build`).
 - **Smoke test step results:**
-  1. Start backend via Uvicorn (`127.0.0.1:8000`): **PASS** (started cleanly; `Application startup complete`).
-  2. Start frontend via Vite (`localhost:5173`): **PASS** (ready in 712 ms; HTTP 200 with `<title>VoxPilot AI</title>`).
-  3. Open `/api/v1/health`: **PASS** (`200 OK`, returned `status: "ok"`, `app_name: "VoxPilot AI"`, `mode: "DEMO"`).
-  4. Open app in browser (`http://localhost:5173`): **NOT VERIFIED** (Chrome DevTools MCP could not attach: `DevToolsActivePort` missing).
-  5. Test main feature (health display, light/night toggle persistence across refresh, clear error when backend is off, mobile drawer): **NOT VERIFIED** (awaiting user browser verification).
-  6. Earlier-phase re-test: **N/A** (Phase 1 is the first phase).
-  7. Backend terminal & browser console check: Backend terminal **PASS** (no errors; clean `GET /api/v1/health` 200 OK). Browser console **NOT VERIFIED** (awaiting user check).
-- **Overall Phase 1 Smoke Test Status:** `READY FOR USER REVIEW` (steps 4–7 pending user confirmation).
+  1. Start backend via Uvicorn (`127.0.0.1:8000`): **PASS**.
+  2. Start frontend via Vite (`localhost:5173`): **PASS**.
+  3. Open `/api/v1/health`: **PASS** (`200 OK`, `status: "ok"`, `mode: "DEMO"`).
+  4. Open app in browser (`http://localhost:5173`): **PASS**.
+  5. Test main feature (first-visit light mode, Night toggle + refresh persistence, mobile `375x812` drawer, live health card, backend-off `BACKEND_UNREACHABLE` alert): **PASS**.
+  6. Earlier-phase re-test: **N/A** (first phase).
+  7. Backend terminal & browser console check: **PASS** (backend clean; browser console had 0 JS errors after reload and 1 `/favicon.ico` 404 fixed in Phase 2).
+- **Overall Phase 1 Smoke Test Status:** `PASSED` (verified 2026-12-07).
+
+### 2026-12-07 — Phase 2 (Database, businesses and agent setup)
+
+- **Tester:** Agent (automated tests + Chrome DevTools browser verification in `isolatedContext="phase2-smoke-test"`)
+- **Automated suite results:**
+  - `pytest -v`: **10/10 passed** (`tests/test_health.py` + `tests/test_tenants_and_agents.py`).
+  - `npm run lint`: **0 warnings, 0 errors** across 21 files.
+  - `npm run build`: **Passed** (`vite build`).
+- **Smoke test step results:**
+  1. Start backend via Uvicorn (`127.0.0.1:8000`): **PASS** (migrated DB seeded ABC Electronics & GreenLeaf Home Goods).
+  2. Start frontend via Vite (`localhost:5173`): **PASS** (ready in 756 ms).
+  3. Open `/api/v1/health`: **PASS** (`200 OK`, `status: "ok"`, `mode: "DEMO"`).
+  4. Open app in browser (`http://localhost:5173`): **PASS** (`Demo mode, no authentication` visible; selector populated with ABC Electronics and GreenLeaf Home Goods).
+  5. Test Phase 2 main features: **PASS**
+     - On `/business`: edited ABC Electronics Support Hours (`Mon-Fri 9:00 AM - 7:00 PM EST`), saved, reloaded page (`F5`), confirmed value persisted; switched selector to GreenLeaf Home Goods and confirmed isolated data (`Mon-Sat 8:00 AM - 7:00 PM PST`).
+     - On `/agent`: confirmed GreenLeaf loaded `LeafCare Guide` and switching back to ABC Electronics loaded `Nova Support Assistant`; clicked `Generate Draft Prompt`, edited Tone (`Warm, clear, and helpful`), saved, reloaded page (`F5`), confirmed persisted.
+     - Verified Night mode (`--bg: #0b1120`) and mobile width (`375x812`) drawer open/close with zero horizontal overflow.
+  6. Earlier-phase re-test (Phase 1): **PASS** (`Backend is healthy and responding`, `DEMO mode`, theme toggle working).
+  7. Backend terminal & browser console check: **PASS** (0 browser console errors, `/favicon.svg` 200 OK, backend terminal clean `200 OK` on all requests).
+- **Overall Phase 2 Smoke Test Status:** `PASSED` (verified 2026-12-07).

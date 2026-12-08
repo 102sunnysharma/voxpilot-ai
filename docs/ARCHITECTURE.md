@@ -1,41 +1,43 @@
 # VoxPilot AI — Architecture
 
-> This document describes **only what currently exists** in the codebase (as of Phase 1).
+> This document describes **only what currently exists** in the codebase (as of Phase 2).
 
 ## Current System Overview
 
 ```text
 Browser (http://localhost:5173)
   └── React + Vite + Tailwind CSS
-        ├── index.html (pre-paint theme script via localStorage)
+        ├── index.html (pre-paint theme script via localStorage + /favicon.svg)
         ├── hooks/useTheme.js (light/dark state + storage sync)
-        ├── components/AppShell.jsx (desktop sidebar, mobile drawer, top bar, ThemeToggle)
+        ├── hooks/useDemoTenant.js (loads demo tenants, persists selectedTenantId)
+        ├── components/AppShell.jsx (sidebar, mobile drawer, demo business selector, mode badges, ThemeToggle)
         ├── pages/HomePage.jsx (System Health screen)
-        └── api/client.js (fetch wrapper -> ApiError on network/HTTP errors)
+        ├── pages/BusinessSetupPage.jsx (/business: view/edit current tenant + create demo business)
+        ├── pages/AgentSetupPage.jsx (/agent: list/create/edit tenant agents + draft prompt generator)
+        └── api/client.js (fetch wrapper attaching X-Demo-Tenant header on tenant-scoped calls)
               │
-              │  GET http://127.0.0.1:8000/api/v1/health
+              │  HTTP JSON (CORS restricted to localhost:5173 / 127.0.0.1:5173)
               ▼
 FastAPI Backend (http://127.0.0.1:8000)
-  └── app/main.py (create_app, CORSMiddleware, exception handlers, /api/v1 router)
-        ├── app/core/config.py (Settings via pydantic-settings)
-        ├── app/core/logging.py (stdout logger setup)
+  └── app/main.py (create_app, lifespan seed_demo_data, CORSMiddleware, exception handlers)
+        ├── app/core/config.py (Settings including database_url)
         ├── app/core/errors.py (AppError + standard {"success": false, "error": {...}} envelope)
-        ├── app/schemas/health.py (HealthResponse)
-        └── app/api/v1/health.py (GET /health)
+        ├── app/api/v1/deps.py (get_current_tenant validates X-Demo-Tenant against SQLite)
+        ├── app/api/v1/health.py (GET /api/v1/health)
+        ├── app/api/v1/tenants.py (GET/POST /tenants, GET/PUT/PATCH /tenants/current)
+        ├── app/api/v1/agents.py (GET/POST /agents, GET/PUT/PATCH /agents/{agent_id}, filtered by tenant_id)
+        ├── app/services/prompt_builder.py (build_draft_system_prompt)
+        └── app/db/ (SQLAlchemy engine/session with PRAGMA foreign_keys=ON, Tenant & Agent ORM models, seed.py)
+              │
+              ▼
+SQLite Database (backend/voxpilot.db, managed by Alembic migrations)
+  ├── tenants (id, created_at, name, industry, description, website, timezone, supported_languages, support_hours, escalation_process)
+  └── agents (id, created_at, updated_at, tenant_id -> tenants.id, name, purpose, system_prompt, language, tone, allowed_topics, restricted_topics, handoff_rules, is_active)
 ```
 
-## Module Summary
+## Key Flows
 
-### Backend (`backend/app/`)
-- `main.py` — `create_app()`: initializes logging, restricts CORS to `CORS_ORIGINS` (`http://localhost:5173,http://127.0.0.1:5173`), attaches central exception handlers, mounts `/api/v1`.
-- `core/config.py` — `Settings` & `get_settings()`: reads runtime config from environment variables / `backend/.env`.
-- `core/errors.py` — `AppError` & `register_exception_handlers()`: converts domain errors, HTTP errors, validation errors (422), and unexpected exceptions (500) into `{"success": false, "error": {"code": "...", "message": "..."}}`.
-- `core/logging.py` — `setup_logging()`: configures timestamped stdout logging.
-- `api/v1/health.py` — `get_health()`: returns `status`, `app_name`, `environment`, `mode`, `version`, and UTC `timestamp`.
-
-### Frontend (`frontend/src/`)
-- `api/client.js` — `apiClient.getHealth()`: wraps `fetch`, parses backend JSON errors into `ApiError`, and produces a clear `BACKEND_UNREACHABLE` error when the backend is offline.
-- `hooks/useTheme.js` — `useTheme()`: manages `'light' | 'dark'` state synced to `<html data-theme>`, `<meta name="color-scheme">`, and `localStorage` inside `try/catch`.
-- `components/AppShell.jsx` & `ThemeToggle.jsx` — responsive layout with desktop sidebar, accessible mobile navigation drawer, mode badge, and light/night toggle on every route.
-- `components/ui/` — reusable `Button`, `Card`, `Badge`, `Skeleton`, `EmptyState`, `ErrorState` styled exclusively through CSS theme tokens.
-- `pages/HomePage.jsx` — displays loading skeleton, real backend health metrics, or actionable offline error state with retry.
+### Tenant Scoping (`get_current_tenant`)
+1. Public demo endpoints `GET /api/v1/tenants` and `POST /api/v1/tenants` do not require `X-Demo-Tenant`.
+2. Every other business/agent route depends on `get_current_tenant`, which validates `X-Demo-Tenant` as a positive integer and loads the matching `Tenant` row (returning `400` if missing/invalid or `404` if unknown).
+3. Agent queries (`GET /agents`, `GET/PUT/PATCH /agents/{agent_id}`) always filter by `Agent.tenant_id == tenant.id`, returning `404 AGENT_NOT_FOUND` for records belonging to another business.

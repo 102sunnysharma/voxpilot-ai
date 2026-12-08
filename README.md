@@ -31,7 +31,10 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
+.\.venv\Scripts\alembic.exe upgrade head
 ```
+
+> Starting the backend automatically seeds two demo businesses (**ABC Electronics** and **GreenLeaf Home Goods**) with draft support agents if the database is empty.
 
 ### 2. Frontend Setup
 
